@@ -234,6 +234,9 @@ public class ZLPhotoConfiguration: NSObject {
     
     /// This block will be called when selecting an asset.
     public var didSelectAsset: ((PHAsset) -> Void)?
+
+    /// Intercept image edit action in album preview. Return true if business has handled it.
+    public var previewEditImageAction: ((UIViewController, PHAsset) -> Bool)?
     
     /// This block will be called when cancel selecting an asset.
     public var didDeselectAsset: ((PHAsset) -> Void)?

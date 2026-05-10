@@ -64,6 +64,33 @@ public class ZLPhotoManager: NSObject {
             }, completionHandler: completionHandler)
         }
     }
+
+    /// Save encoded image data to album.
+    public class func saveImageDataToAlbum(data: Data, completion: ((Error?, PHAsset?) -> Void)?) {
+        let status = PHPhotoLibrary.zl.authStatus(for: .addOnly)
+        if status == .denied || status == .restricted {
+            completion?(NSError.noWriteAuthError, nil)
+            return
+        }
+
+        var placeholderAsset: PHObjectPlaceholder?
+        PHPhotoLibrary.shared().performChanges({
+            let newAssetRequest = PHAssetCreationRequest.forAsset()
+            newAssetRequest.addResource(with: .photo, data: data, options: nil)
+            placeholderAsset = newAssetRequest.placeholderForCreatedAsset
+        }) { suc, error in
+            if suc, error == nil {
+                let asset = self.getAsset(from: placeholderAsset?.localIdentifier)
+                ZLMainAsync {
+                    completion?(nil, asset)
+                }
+            } else {
+                ZLMainAsync {
+                    completion?(error, nil)
+                }
+            }
+        }
+    }
     
     /// Save video to album.
     public class func saveVideoToAlbum(url: URL, completion: ((Error?, PHAsset?) -> Void)?) {

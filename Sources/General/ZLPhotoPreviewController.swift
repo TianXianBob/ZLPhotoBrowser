@@ -630,6 +630,10 @@ class ZLPhotoPreviewController: UIViewController {
         let uiConfig = ZLPhotoUIConfiguration.default()
         
         let model = arrDataSources[currentIndex]
+        if model.type == .image || (!config.allowSelectGif && model.type == .gif) || (!config.allowSelectLivePhoto && model.type == .livePhoto),
+           config.previewEditImageAction?(self, model.asset) == true {
+            return
+        }
         
         var requestAssetID: PHImageRequestID?
         let hud = ZLProgressHUD(style: uiConfig.hudStyle)
