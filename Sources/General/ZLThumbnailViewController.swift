@@ -727,7 +727,11 @@ class ZLThumbnailViewController: UIViewController {
             zlLoggerInDebug("Navigation controller is null")
             return
         }
-        let vc = ZLPhotoPreviewController(photos: nav.arrSelectedModels, index: 0)
+        let vc = ZLPhotoPreviewController(
+            photos: nav.arrSelectedModels,
+            index: 0,
+            forceHideEditButton: isActionSelectingMode()
+        )
         vc.backBlock = { [weak self] in
             guard let `self` = self, self.hiddenStatusBar else { return }
             self.hiddenStatusBar = false

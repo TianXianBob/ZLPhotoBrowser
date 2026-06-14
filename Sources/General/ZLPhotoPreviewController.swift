@@ -59,6 +59,8 @@ class ZLPhotoPreviewController: UIViewController {
     
     private let showBottomViewAndSelectBtn: Bool
     
+    private let forceHideEditButton: Bool
+    
     private var indexBeforOrientationChanged: Int
     
     private let navViewAlpha = 0.95
@@ -189,9 +191,15 @@ class ZLPhotoPreviewController: UIViewController {
         zl_debugPrint("ZLPhotoPreviewController deinit")
     }
     
-    init(photos: [ZLPhotoModel], index: Int, showBottomViewAndSelectBtn: Bool = true) {
+    init(
+        photos: [ZLPhotoModel],
+        index: Int,
+        showBottomViewAndSelectBtn: Bool = true,
+        forceHideEditButton: Bool = false
+    ) {
         arrDataSources = photos
         self.showBottomViewAndSelectBtn = showBottomViewAndSelectBtn
+        self.forceHideEditButton = forceHideEditButton
         currentIndex = min(index, photos.count - 1)
         indexBeforOrientationChanged = currentIndex
         super.init(nibName: nil, bundle: nil)
@@ -404,6 +412,11 @@ class ZLPhotoPreviewController: UIViewController {
         doneBtn.isUserInteractionEnabled = enable
     }
     
+    private func applyChromeVisibility() {
+        navView.isHidden = hideNavView
+        bottomView.isHidden = !showBottomViewAndSelectBtn || hideNavView
+    }
+    
     private func createBtn(_ title: String, _ action: Selector, _ isDone: Bool = false) -> UIButton {
         let btn = UIButton(type: .custom)
         btn.titleLabel?.font = ZLLayout.bottomToolTitleFont
@@ -470,12 +483,11 @@ class ZLPhotoPreviewController: UIViewController {
                 self.hideNavView = false
             }
             
-            self.navView.isHidden = self.hideNavView
-            self.bottomView.isHidden = self.hideNavView
+            self.applyChromeVisibility()
             
             UIView.animate(withDuration: 0.5) {
                 self.navView.alpha = self.navViewAlpha
-                self.bottomView.alpha = 1
+                self.bottomView.alpha = self.showBottomViewAndSelectBtn && !self.hideNavView ? 1 : 0
             }
             
             if let cell = cell as? ZLGifPreviewCell {
@@ -530,7 +542,7 @@ class ZLPhotoPreviewController: UIViewController {
                 hideEditBtn = false
             }
         }
-        editBtn.isHidden = hideEditBtn
+        editBtn.isHidden = forceHideEditButton || hideEditBtn
         
         if ZLPhotoConfiguration.default().allowSelectOriginal,
            ZLPhotoConfiguration.default().allowSelectImage {
@@ -766,8 +778,7 @@ class ZLPhotoPreviewController: UIViewController {
         if let cell = cell as? ZLVideoPreviewCell, cell.isPlaying {
             hideNavView = true
         }
-        navView.isHidden = hideNavView
-        bottomView.isHidden = showBottomViewAndSelectBtn ? hideNavView : true
+        applyChromeVisibility()
     }
     
     private func showEditImageVC(image: UIImage) {
