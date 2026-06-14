@@ -144,16 +144,23 @@ func showAlertController(title: String?, message: String?, style: ZLCustomAlertS
     presentedVC?.zl.showAlertController(alert)
 }
 
-func canAddModel(_ model: ZLPhotoModel, currentSelectCount: Int, sender: UIViewController?, showAlert: Bool = true) -> Bool {
+func canAddModel(
+    _ model: ZLPhotoModel,
+    currentSelectCount: Int,
+    sender: UIViewController?,
+    showAlert: Bool = true,
+    maxSelectCount: Int? = nil
+) -> Bool {
     let config = ZLPhotoConfiguration.default()
+    let effectiveMaxSelectCount = maxSelectCount ?? config.maxSelectCount
     
     guard config.canSelectAsset?(model.asset) ?? true else {
         return false
     }
     
-    if currentSelectCount >= config.maxSelectCount {
+    if currentSelectCount >= effectiveMaxSelectCount {
         if showAlert {
-            let message = String(format: localLanguageTextValue(.exceededMaxSelectCount), config.maxSelectCount)
+            let message = String(format: localLanguageTextValue(.exceededMaxSelectCount), effectiveMaxSelectCount)
             showAlertView(message, sender)
         }
         return false

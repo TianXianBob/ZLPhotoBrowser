@@ -107,6 +107,8 @@ class ZLThumbnailPhotoCell: UICollectionViewCell {
         }
     }
     
+    var forceHideSelectButton = false
+    
     var selectedBlock: ((@escaping (Bool) -> Void) -> Void)?
     
     var model: ZLPhotoModel! {
@@ -244,8 +246,8 @@ class ZLThumbnailPhotoCell: UICollectionViewCell {
             showSelBtn = config.showSelectBtnWhenSingleSelect
         }
         
-        btnSelect.isHidden = !showSelBtn
-        btnSelect.isUserInteractionEnabled = showSelBtn
+        btnSelect.isHidden = forceHideSelectButton || !showSelBtn
+        btnSelect.isUserInteractionEnabled = !forceHideSelectButton && showSelBtn
         btnSelect.isSelected = model.isSelected
         
         if model.isSelected {

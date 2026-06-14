@@ -32,6 +32,10 @@ class ZLImageNavController: UINavigationController {
     
     var arrSelectedModels: [ZLPhotoModel] = []
     
+    var photoLibraryActionConfig = ZLPhotoLibraryActionConfiguration()
+    
+    var selectedPhotoLibraryActionItem: ZLPhotoLibraryActionItem?
+    
     var selectImageBlock: (() -> Void)?
     
     var cancelBlock: (() -> Void)?
