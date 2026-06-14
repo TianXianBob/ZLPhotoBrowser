@@ -93,7 +93,7 @@ private final class ZLPhotoLibraryActionCell: UICollectionViewCell {
         super.init(frame: frame)
         
         iconImageView.contentMode = .scaleAspectFit
-        iconImageView.tintColor = .zl.bottomToolViewBtnNormalTitleColor
+        iconImageView.tintColor = .white
         contentView.addSubview(iconImageView)
         
         titleLabel.font = .zl.font(ofSize: 12)
@@ -125,7 +125,7 @@ private final class ZLPhotoLibraryActionCell: UICollectionViewCell {
     
     func configure(item: ZLPhotoLibraryActionItem) {
         if let image = item.image {
-            iconImageView.image = image.withRenderingMode(.alwaysOriginal)
+            iconImageView.image = image.withRenderingMode(.alwaysTemplate)
         } else {
             iconImageView.image = UIImage(systemName: "square.grid.2x2")?.withRenderingMode(.alwaysTemplate)
         }
