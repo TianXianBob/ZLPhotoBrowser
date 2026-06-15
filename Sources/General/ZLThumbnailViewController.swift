@@ -612,10 +612,10 @@ class ZLThumbnailViewController: UIViewController {
         allDataSources.forEach { $0.isSelected = false }
         bottomMode = .actionEntry
         
-        preserveCollectionViewOffsetAfterDataSourceChange {
-            applyDisplayedDataSources()
-            collectionView.reloadData()
-        }
+        applyDisplayedDataSources()
+        collectionView.reloadData()
+        collectionView.layoutIfNeeded()
+        scrollToTopOrBottom()
         resetBottomToolBtnStatus()
         refreshNavViewStatus()
         view.setNeedsLayout()
