@@ -135,6 +135,15 @@ public class ZLPhotoPreviewSheet: UIView {
     ///  - params2: is full image
     @objc public var selectImageBlock: (([ZLResultModel], Bool) -> Void)?
     
+    /// Success callback in assets-only mode.
+    /// block params
+    ///  - params1: selected assets
+    ///  - params2: is full image
+    @objc public var selectAssetsBlock: (([PHAsset], Bool) -> Void)?
+    
+    /// When enabled, skip fetching `UIImage` and callback with assets only.
+    @objc public var enableSelectAssetsOnly = false
+    
     /// Callback for photos that failed to parse
     /// block params
     ///  - params1: failed assets.
@@ -570,6 +579,7 @@ public class ZLPhotoPreviewSheet: UIView {
     private func requestSelectPhoto(viewController: UIViewController? = nil) {
         guard !arrSelectedModels.isEmpty else {
             selectImageBlock?([], isSelectOriginal)
+            selectAssetsBlock?([], isSelectOriginal)
             hide()
             viewController?.dismiss(animated: true, completion: nil)
             return
@@ -599,6 +609,30 @@ public class ZLPhotoPreviewSheet: UIView {
         }
         
         let isOriginal = config.allowSelectOriginal ? isSelectOriginal : config.alwaysRequestOriginal
+        
+        if enableSelectAssetsOnly {
+            let assets = arrSelectedModels.map { $0.asset }
+            hud.hide()
+            
+            let call = { [weak self] in
+                self?.selectAssetsBlock?(assets, isOriginal)
+            }
+            
+            if let vc = viewController {
+                vc.dismiss(animated: true) {
+                    call()
+                    self.hide()
+                }
+            } else {
+                hide {
+                    call()
+                }
+            }
+            
+            arrSelectedModels.removeAll()
+            arrDataSources.removeAll()
+            return
+        }
         
         let callback = { [weak self] (sucModels: [ZLResultModel], errorAssets: [PHAsset], errorIndexs: [Int]) in
             hud.hide()
