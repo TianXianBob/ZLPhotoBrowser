@@ -45,6 +45,11 @@ extension ZLThumbnailViewController {
         case actionEntry
         case selecting(ZLPhotoLibraryActionItem)
     }
+
+    fileprivate static let previewBackTitle = "返回相册"
+    fileprivate static let startEditTitle = "开始编辑"
+    fileprivate static let doneButtonMinWidth: CGFloat = 112
+    fileprivate static let doneButtonHorizontalPadding: CGFloat = 28
 }
 
 class ZLThumbnailViewController: UIViewController {
@@ -115,9 +120,12 @@ class ZLThumbnailViewController: UIViewController {
     }()
     
     private lazy var doneBtn: UIButton = {
-        let btn = createBtn(localLanguageTextValue(.done), #selector(doneBtnClick), true)
+        let btn = createBtn(Self.startEditTitle, #selector(doneBtnClick), true)
         btn.layer.masksToBounds = true
         btn.layer.cornerRadius = ZLLayout.bottomToolBtnCornerRadius
+        btn.titleLabel?.adjustsFontSizeToFitWidth = true
+        btn.titleLabel?.minimumScaleFactor = 0.72
+        btn.titleLabel?.lineBreakMode = .byClipping
         return btn
     }()
     
@@ -389,7 +397,7 @@ class ZLThumbnailViewController: UIViewController {
             case .selecting:
                 actionView.frame = .zero
                 previewBtn.frame = CGRect(x: 15, y: btnY, width: min(btnMaxWidth, 80), height: btnH)
-                doneBtn.frame = CGRect(x: bottomView.bounds.width - 95, y: btnY, width: 80, height: ZLLayout.bottomToolBtnH)
+                refreshDoneBtnFrame()
             case .normal:
                 actionView.frame = .zero
                 let previewTitle = localLanguageTextValue(.preview)
@@ -1025,7 +1033,7 @@ class ZLThumbnailViewController: UIViewController {
             let selectCount = nav.arrSelectedModels.count
             previewBtn.isEnabled = selectCount > 0
             doneBtn.isEnabled = selectCount > 0
-            let doneTitle = selectCount > 0 ? "确认(\(selectCount))" : "确认"
+            let doneTitle = selectCount > 0 ? "\(Self.startEditTitle)(\(selectCount))" : Self.startEditTitle
             doneBtn.setTitle(doneTitle, for: .normal)
             doneBtn.backgroundColor = selectCount > 0 ? .zl.bottomToolViewBtnNormalBgColor : .zl.bottomToolViewBtnDisableBgColor
             return
@@ -1035,7 +1043,7 @@ class ZLThumbnailViewController: UIViewController {
             doneBtn.isHidden = false
         }
         
-        var doneTitle = localLanguageTextValue(.done)
+        var doneTitle = Self.startEditTitle
         if ZLPhotoConfiguration.default().showSelectCountOnDoneBtn,
            !nav.arrSelectedModels.isEmpty {
             doneTitle += "(" + String(nav.arrSelectedModels.count) + ")"
@@ -1078,11 +1086,16 @@ class ZLThumbnailViewController: UIViewController {
     }
     
     private func refreshDoneBtnFrame() {
-        let doneBtnW = (doneBtn.currentTitle ?? "")
+        let titleWidth = (doneBtn.currentTitle ?? "")
             .zl.boundingRect(
                 font: ZLLayout.bottomToolTitleFont,
                 limitSize: CGSize(width: CGFloat.greatestFiniteMagnitude, height: 30)
-            ).width + 20
+            ).width
+        let doneBtnMaxW = min(156, bottomView.bounds.width * 0.42)
+        let doneBtnW = min(
+            max(titleWidth + Self.doneButtonHorizontalPadding, Self.doneButtonMinWidth),
+            doneBtnMaxW
+        )
         
         let btnY = showLimitAuthTipsView ? ZLLimitedAuthorityTipsView.height + ZLLayout.bottomToolBtnY : ZLLayout.bottomToolBtnY
         doneBtn.frame = CGRect(x: bottomView.bounds.width - doneBtnW - 15, y: btnY, width: doneBtnW, height: ZLLayout.bottomToolBtnH)
@@ -1775,6 +1788,8 @@ class ZLEmbedAlbumListNavView: UIView {
     
     private static let arrowH: CGFloat = 20
     
+    private static let previewBackTitle = ZLThumbnailViewController.previewBackTitle
+    
     enum LeadingButtonMode {
         case cancel
         case back
@@ -1826,11 +1841,18 @@ class ZLEmbedAlbumListNavView: UIView {
         var image = UIImage.zl.getImage("zl_navBack")
         if isRTL() {
             image = image?.imageFlippedForRightToLeftLayoutDirection()
-            btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: -10)
+            btn.contentHorizontalAlignment = .right
+            btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+            btn.titleEdgeInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 6)
         } else {
-            btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: -10, bottom: 0, right: 0)
+            btn.contentHorizontalAlignment = .left
+            btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: -2, bottom: 0, right: 0)
+            btn.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 0)
         }
         btn.setImage(image, for: .normal)
+        btn.setTitle(Self.previewBackTitle, for: .normal)
+        btn.setTitleColor(.zl.navTitleColor, for: .normal)
+        btn.titleLabel?.font = .zl.font(ofSize: 15)
         btn.addTarget(self, action: #selector(backBtnClick), for: .touchUpInside)
         btn.isHidden = true
         return btn
@@ -1886,8 +1908,17 @@ class ZLEmbedAlbumListNavView: UIView {
                 cancelBtn.frame = CGRect(x: insets.left + 10, y: insets.top, width: 44, height: 44)
             }
         case .back:
-            backBtn.frame = CGRect(x: insets.left, y: insets.top, width: 60, height: 44)
+            let backBtnW = backButtonWidth()
+            backBtn.frame = CGRect(x: insets.left + 10, y: insets.top, width: backBtnW, height: 44)
         }
+    }
+    
+    private func backButtonWidth() -> CGFloat {
+        let titleWidth = (Self.previewBackTitle as String).zl.boundingRect(
+            font: .zl.font(ofSize: 15),
+            limitSize: CGSize(width: CGFloat.greatestFiniteMagnitude, height: 44)
+        ).width
+        return ceil(titleWidth) + 34
     }
     
     private func refreshTitleViewFrame() {
@@ -1972,6 +2003,8 @@ class ZLEmbedAlbumListNavView: UIView {
 class ZLExternalAlbumListNavView: UIView {
     private let title: String
     
+    private static let previewBackTitle = ZLThumbnailViewController.previewBackTitle
+    
     private var navBlurView: UIVisualEffectView?
     
     private lazy var albumTitleLabel: UILabel = {
@@ -2002,12 +2035,19 @@ class ZLExternalAlbumListNavView: UIView {
         var image = UIImage.zl.getImage("zl_navBack")
         if isRTL() {
             image = image?.imageFlippedForRightToLeftLayoutDirection()
-            btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: -10)
+            btn.contentHorizontalAlignment = .right
+            btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+            btn.titleEdgeInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 6)
         } else {
-            btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: -10, bottom: 0, right: 0)
+            btn.contentHorizontalAlignment = .left
+            btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: -2, bottom: 0, right: 0)
+            btn.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 0)
         }
         
         btn.setImage(image, for: .normal)
+        btn.setTitle(Self.previewBackTitle, for: .normal)
+        btn.setTitleColor(.zl.navTitleColor, for: .normal)
+        btn.titleLabel?.font = .zl.font(ofSize: 15)
         
         btn.addTarget(self, action: #selector(backBtnClick), for: .touchUpInside)
         return btn
@@ -2051,12 +2091,22 @@ class ZLExternalAlbumListNavView: UIView {
         }
         
         if isRTL() {
-            backBtn.frame = CGRect(x: bounds.width - insets.right - 60, y: insets.top, width: 60, height: 44)
+            let backBtnW = backButtonWidth()
+            backBtn.frame = CGRect(x: bounds.width - insets.right - backBtnW - 10, y: insets.top, width: backBtnW, height: 44)
             cancelBtn.frame = CGRect(x: insets.left + 10, y: insets.top, width: cancelBtnW, height: 44)
         } else {
-            backBtn.frame = CGRect(x: insets.left, y: insets.top, width: 60, height: 44)
+            let backBtnW = backButtonWidth()
+            backBtn.frame = CGRect(x: insets.left + 10, y: insets.top, width: backBtnW, height: 44)
             cancelBtn.frame = CGRect(x: bounds.width - insets.right - cancelBtnW - 10, y: insets.top, width: cancelBtnW, height: 44)
         }
+    }
+    
+    private func backButtonWidth() -> CGFloat {
+        let titleWidth = (Self.previewBackTitle as String).zl.boundingRect(
+            font: .zl.font(ofSize: 15),
+            limitSize: CGSize(width: CGFloat.greatestFiniteMagnitude, height: 44)
+        ).width
+        return ceil(titleWidth) + 34
     }
     
     private func setupUI() {

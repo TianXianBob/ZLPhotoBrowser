@@ -32,6 +32,8 @@ class ZLPhotoPreviewController: UIViewController {
     
     static let selPhotoPreviewH: CGFloat = 100
     
+    private static let confirmEditTitle = "开始编辑"
+    
     static let previewVCScrollNotification = Notification.Name("previewVCScrollNotification")
     
     let arrDataSources: [ZLPhotoModel]
@@ -154,7 +156,7 @@ class ZLPhotoPreviewController: UIViewController {
     }()
     
     private lazy var doneBtn: UIButton = {
-        let btn = createBtn(localLanguageTextValue(.done), #selector(doneBtnClick), true)
+        let btn = createBtn(Self.confirmEditTitle, #selector(doneBtnClick), true)
         btn.backgroundColor = .zl.bottomToolViewBtnNormalBgColorOfPreviewVC
         btn.layer.masksToBounds = true
         btn.layer.cornerRadius = ZLLayout.bottomToolBtnCornerRadius
@@ -520,7 +522,7 @@ class ZLPhotoPreviewController: UIViewController {
             return
         }
         let selCount = nav.arrSelectedModels.count
-        var doneTitle = localLanguageTextValue(.done)
+        var doneTitle = Self.confirmEditTitle
         if ZLPhotoConfiguration.default().showSelectCountOnDoneBtn, selCount > 0 {
             doneTitle += "(" + String(selCount) + ")"
         }
