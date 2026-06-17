@@ -39,6 +39,12 @@ extension ZLThumbnailViewController {
         case top
         case bottom
     }
+    
+    private enum BottomMode {
+        case normal
+        case actionEntry
+        case selecting(ZLPhotoLibraryActionItem)
+    }
 }
 
 class ZLThumbnailViewController: UIViewController {
@@ -57,6 +63,15 @@ class ZLThumbnailViewController: UIViewController {
     }()
     
     private var bottomBlurView: UIVisualEffectView?
+    
+    private lazy var actionView: ZLPhotoLibraryActionView = {
+        let view = ZLPhotoLibraryActionView()
+        view.isHidden = true
+        view.didSelectItem = { [weak self] item in
+            self?.enterActionSelectingMode(item)
+        }
+        return view
+    }()
     
     private var limitAuthTipsView: ZLLimitedAuthorityTipsView?
     
@@ -161,6 +176,8 @@ class ZLThumbnailViewController: UIViewController {
     
     private var autoScrollInfo: (direction: AutoScrollDirection, speed: CGFloat) = (.none, 0)
     
+    private var bottomMode: BottomMode = .normal
+    
     /// 照相按钮+添加图片按钮的数量
     /// the count of addPhotoButton & cameraButton
     private var offset: Int {
@@ -195,6 +212,8 @@ class ZLThumbnailViewController: UIViewController {
         
         return view
     }()
+    
+    private var allDataSources: [ZLPhotoModel] = []
     
     var arrDataSources: [ZLPhotoModel] = []
     
@@ -259,6 +278,7 @@ class ZLThumbnailViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         navigationController?.navigationBar.isHidden = true
+        configureActionModeIfNeeded()
         collectionView.reloadItems(at: collectionView.indexPathsForVisibleItems)
         resetBottomToolBtnStatus()
     }
@@ -358,31 +378,46 @@ class ZLThumbnailViewController: UIViewController {
             let btnMaxWidth = (bottomView.bounds.width - 30) / 3
             
             let btnY = showLimitAuthTipsView ? ZLLimitedAuthorityTipsView.height + ZLLayout.bottomToolBtnY : ZLLayout.bottomToolBtnY
-            let previewTitle = localLanguageTextValue(.preview)
-            let previewBtnW = previewTitle.zl.boundingRect(font: ZLLayout.bottomToolTitleFont, limitSize: CGSize(width: CGFloat.greatestFiniteMagnitude, height: 30)).width
-            previewBtn.frame = CGRect(x: 15, y: btnY, width: min(btnMaxWidth, previewBtnW), height: btnH)
-            
-            let originalTitle = localLanguageTextValue(.originalPhoto)
-            let originBtnW = originalTitle.zl.boundingRect(
-                font: ZLLayout.bottomToolTitleFont,
-                limitSize: CGSize(
-                    width: CGFloat.greatestFiniteMagnitude,
-                    height: 30
+            switch bottomMode {
+            case .actionEntry:
+                actionView.frame = CGRect(
+                    x: 0,
+                    y: showLimitAuthTipsView ? ZLLimitedAuthorityTipsView.height : 0,
+                    width: bottomView.bounds.width,
+                    height: ZLLayout.bottomToolViewH
                 )
-            ).width + (originalBtn.currentImage?.size.width ?? 19) + 12
-            let originBtnMaxW = min(btnMaxWidth, originBtnW)
-            originalBtn.frame = CGRect(x: (bottomView.zl.width - originBtnMaxW) / 2 - 5, y: btnY, width: originBtnMaxW, height: btnH)
-            
-            let originalLabelH = originalLabel.font.lineHeight
-            let originalLabelY = min(originalBtn.zl.bottom, bottomView.zl.height - originalLabelH)
-            originalLabel.frame = CGRect(
-                x: (bottomView.zl.width - btnMaxWidth) / 2 - 5,
-                y: originalLabelY,
-                width: btnMaxWidth,
-                height: originalLabelH
-            )
-            
-            refreshDoneBtnFrame()
+            case .selecting:
+                actionView.frame = .zero
+                previewBtn.frame = CGRect(x: 15, y: btnY, width: min(btnMaxWidth, 80), height: btnH)
+                doneBtn.frame = CGRect(x: bottomView.bounds.width - 95, y: btnY, width: 80, height: ZLLayout.bottomToolBtnH)
+            case .normal:
+                actionView.frame = .zero
+                let previewTitle = localLanguageTextValue(.preview)
+                let previewBtnW = previewTitle.zl.boundingRect(font: ZLLayout.bottomToolTitleFont, limitSize: CGSize(width: CGFloat.greatestFiniteMagnitude, height: 30)).width
+                previewBtn.frame = CGRect(x: 15, y: btnY, width: min(btnMaxWidth, previewBtnW), height: btnH)
+                
+                let originalTitle = localLanguageTextValue(.originalPhoto)
+                let originBtnW = originalTitle.zl.boundingRect(
+                    font: ZLLayout.bottomToolTitleFont,
+                    limitSize: CGSize(
+                        width: CGFloat.greatestFiniteMagnitude,
+                        height: 30
+                    )
+                ).width + (originalBtn.currentImage?.size.width ?? 19) + 12
+                let originBtnMaxW = min(btnMaxWidth, originBtnW)
+                originalBtn.frame = CGRect(x: (bottomView.zl.width - originBtnMaxW) / 2 - 5, y: btnY, width: originBtnMaxW, height: btnH)
+                
+                let originalLabelH = originalLabel.font.lineHeight
+                let originalLabelY = min(originalBtn.zl.bottom, bottomView.zl.height - originalLabelH)
+                originalLabel.frame = CGRect(
+                    x: (bottomView.zl.width - btnMaxWidth) / 2 - 5,
+                    y: originalLabelY,
+                    width: btnMaxWidth,
+                    height: originalLabelH
+                )
+                
+                refreshDoneBtnFrame()
+            }
         }
     }
     
@@ -414,6 +449,7 @@ class ZLThumbnailViewController: UIViewController {
             bottomView.addSubview(limitAuthTipsView!)
         }
         
+        bottomView.addSubview(actionView)
         bottomView.addSubview(previewBtn)
         bottomView.addSubview(originalLabel)
         bottomView.addSubview(originalBtn)
@@ -442,6 +478,10 @@ class ZLThumbnailViewController: UIViewController {
                 })
             }
             
+            embedNavView?.backBlock = { [weak self] in
+                self?.exitActionSelectingMode()
+            }
+            
             view.addSubview(embedNavView!)
             
             embedAlbumListView = ZLEmbedAlbumListView(selectedAlbum: albumList)
@@ -466,6 +506,10 @@ class ZLThumbnailViewController: UIViewController {
             externalNavView = ZLExternalAlbumListNavView(title: albumList.title)
             
             externalNavView?.backBlock = { [weak self] in
+                if self?.isActionSelectingMode() == true {
+                    self?.exitActionSelectingMode()
+                    return
+                }
                 self?.navigationController?.popViewController(animated: true)
             }
             
@@ -495,6 +539,102 @@ class ZLThumbnailViewController: UIViewController {
         return btn
     }
     
+    private func configureActionModeIfNeeded() {
+        guard let nav = navigationController as? ZLImageNavController,
+              nav.photoLibraryActionConfig.isEnabled else {
+            return
+        }
+        
+        actionView.items = nav.photoLibraryActionConfig.items
+        if let selectedItem = nav.selectedPhotoLibraryActionItem {
+            bottomMode = .selecting(selectedItem)
+        } else {
+            bottomMode = .actionEntry
+        }
+        applyDisplayedDataSources()
+        refreshNavViewStatus()
+    }
+    
+    private func isActionModeEnabled() -> Bool {
+        (navigationController as? ZLImageNavController)?.photoLibraryActionConfig.isEnabled == true
+    }
+    
+    private func isActionEntryMode() -> Bool {
+        if case .actionEntry = bottomMode {
+            return true
+        }
+        return false
+    }
+    
+    private func isActionSelectingMode() -> Bool {
+        if case .selecting = bottomMode {
+            return true
+        }
+        return false
+    }
+    
+    private func currentMaxSelectCount() -> Int {
+        switch bottomMode {
+        case .selecting(let item):
+            return item.maxSelectCount
+        default:
+            return ZLPhotoConfiguration.default().maxSelectCount
+        }
+    }
+    
+    private func enterActionSelectingMode(_ item: ZLPhotoLibraryActionItem) {
+        guard let nav = navigationController as? ZLImageNavController else {
+            return
+        }
+        
+        nav.selectedPhotoLibraryActionItem = item
+        nav.arrSelectedModels.removeAll()
+        allDataSources.forEach { $0.isSelected = false }
+        bottomMode = .selecting(item)
+        
+        preserveCollectionViewOffsetAfterDataSourceChange {
+            applyDisplayedDataSources()
+            collectionView.reloadData()
+        }
+        resetBottomToolBtnStatus()
+        refreshNavViewStatus()
+        view.setNeedsLayout()
+    }
+    
+    private func exitActionSelectingMode() {
+        guard isActionSelectingMode(),
+              let nav = navigationController as? ZLImageNavController else {
+            return
+        }
+        
+        nav.selectedPhotoLibraryActionItem = nil
+        nav.arrSelectedModels.removeAll()
+        allDataSources.forEach { $0.isSelected = false }
+        bottomMode = .actionEntry
+        
+        applyDisplayedDataSources()
+        collectionView.reloadData()
+        collectionView.layoutIfNeeded()
+        scrollToTopOrBottom()
+        resetBottomToolBtnStatus()
+        refreshNavViewStatus()
+        view.setNeedsLayout()
+    }
+    
+    private func refreshNavViewStatus() {
+        let isSelecting = isActionSelectingMode()
+        embedNavView?.leadingButtonMode = isSelecting ? .back : .cancel
+    }
+    
+    private func applyDisplayedDataSources() {
+        switch bottomMode {
+        case .selecting:
+            arrDataSources = allDataSources.filter { $0.type != .video }
+        default:
+            arrDataSources = allDataSources
+        }
+    }
+    
     private func loadPhotos() {
         guard let nav = navigationController as? ZLImageNavController else {
             return
@@ -518,8 +658,8 @@ class ZLThumbnailViewController: UIViewController {
             ZLMainAsync {
                 hud.hide()
                 
-                self.arrDataSources.removeAll()
-                self.arrDataSources.append(contentsOf: datas)
+                self.allDataSources = datas
+                self.applyDisplayedDataSources()
                 self.collectionView.reloadData()
                 self.scrollToTopOrBottom()
                 
@@ -534,6 +674,9 @@ class ZLThumbnailViewController: UIViewController {
     }
     
     private func shouldShowBottomToolBar() -> Bool {
+        if isActionModeEnabled() {
+            return true
+        }
         let config = ZLPhotoConfiguration.default()
         let condition1 = config.editAfterSelectThumbnailImage &&
             config.maxSelectCount == 1 &&
@@ -584,7 +727,11 @@ class ZLThumbnailViewController: UIViewController {
             zlLoggerInDebug("Navigation controller is null")
             return
         }
-        let vc = ZLPhotoPreviewController(photos: nav.arrSelectedModels, index: 0)
+        let vc = ZLPhotoPreviewController(
+            photos: nav.arrSelectedModels,
+            index: 0,
+            forceHideEditButton: isActionSelectingMode()
+        )
         vc.backBlock = { [weak self] in
             guard let `self` = self, self.hiddenStatusBar else { return }
             self.hiddenStatusBar = false
@@ -618,6 +765,9 @@ class ZLThumbnailViewController: UIViewController {
     }
     
     @objc private func slideSelectAction(_ pan: UIPanGestureRecognizer) {
+        guard isActionSelectingMode() || !isActionModeEnabled() else {
+            return
+        }
         if pan.state == .ended || pan.state == .cancelled {
             stopAutoScroll()
             beginPanSelect = false
@@ -649,12 +799,17 @@ class ZLThumbnailViewController: UIViewController {
                 beginSlideIndexPath = indexPath
                 
                 if !m.isSelected {
-                    if nav.arrSelectedModels.count >= config.maxSelectCount {
+                    if nav.arrSelectedModels.count >= currentMaxSelectCount() {
                         panSelectType = .none
                         return
                     }
                     
-                    if !(cell?.enableSelect ?? true) || !canAddModel(m, currentSelectCount: nav.arrSelectedModels.count, sender: self) {
+                    if !(cell?.enableSelect ?? true) || !canAddModel(
+                        m,
+                        currentSelectCount: nav.arrSelectedModels.count,
+                        sender: self,
+                        maxSelectCount: currentMaxSelectCount()
+                    ) {
                         panSelectType = .none
                         return
                     }
@@ -777,7 +932,7 @@ class ZLThumbnailViewController: UIViewController {
             return
         }
         let arrSel = (navigationController as? ZLImageNavController)?.arrSelectedModels ?? []
-        guard arrSel.count < ZLPhotoConfiguration.default().maxSelectCount else {
+        guard arrSel.count < currentMaxSelectCount() else {
             // Stop auto scroll when reach the max select count.
             stopAutoScroll()
             return
@@ -851,6 +1006,35 @@ class ZLThumbnailViewController: UIViewController {
             zlLoggerInDebug("Navigation controller is null")
             return
         }
+        
+        switch bottomMode {
+        case .actionEntry:
+            actionView.isHidden = false
+            previewBtn.isHidden = true
+            originalBtn.isHidden = true
+            originalLabel.isHidden = true
+            doneBtn.isHidden = true
+            return
+        case .selecting:
+            actionView.isHidden = true
+            previewBtn.isHidden = false
+            originalBtn.isHidden = true
+            originalLabel.isHidden = true
+            doneBtn.isHidden = false
+            
+            let selectCount = nav.arrSelectedModels.count
+            previewBtn.isEnabled = selectCount > 0
+            doneBtn.isEnabled = selectCount > 0
+            let doneTitle = selectCount > 0 ? "确认(\(selectCount))" : "确认"
+            doneBtn.setTitle(doneTitle, for: .normal)
+            doneBtn.backgroundColor = selectCount > 0 ? .zl.bottomToolViewBtnNormalBgColor : .zl.bottomToolViewBtnDisableBgColor
+            return
+        case .normal:
+            actionView.isHidden = true
+            previewBtn.isHidden = !ZLPhotoConfiguration.default().showPreviewButtonInAlbum
+            doneBtn.isHidden = false
+        }
+        
         var doneTitle = localLanguageTextValue(.done)
         if ZLPhotoConfiguration.default().showSelectCountOnDoneBtn,
            !nav.arrSelectedModels.isEmpty {
@@ -915,6 +1099,19 @@ class ZLThumbnailViewController: UIViewController {
         } else {
             collectionView.scrollToItem(at: IndexPath(row: 0, section: 0), at: .centeredVertically, animated: false)
         }
+    }
+    
+    private func preserveCollectionViewOffsetAfterDataSourceChange(_ updates: () -> Void) {
+        let previousOffset = collectionView.contentOffset
+        updates()
+        collectionView.layoutIfNeeded()
+        
+        let topInset = collectionView.adjustedContentInset.top
+        let bottomInset = collectionView.adjustedContentInset.bottom
+        let minY = -topInset
+        let maxY = max(minY, collectionView.contentSize.height + bottomInset - collectionView.bounds.height)
+        let targetY = min(max(previousOffset.y, minY), maxY)
+        collectionView.setContentOffset(CGPoint(x: previousOffset.x, y: targetY), animated: false)
     }
     
     private func showCamera() {
@@ -989,16 +1186,13 @@ class ZLThumbnailViewController: UIViewController {
         let nav = navigationController as? ZLImageNavController
         let config = ZLPhotoConfiguration.default()
         let uiConfig = ZLPhotoUIConfiguration.default()
-        var insertIndex = 0
         
         if uiConfig.sortAscending {
-            insertIndex = arrDataSources.count
-            arrDataSources.append(newModel)
+            allDataSources.append(newModel)
         } else {
-            // 保存拍照的照片或者视频，说明肯定有camera cell
-            insertIndex = offset
-            arrDataSources.insert(newModel, at: 0)
+            allDataSources.insert(newModel, at: 0)
         }
+        applyDisplayedDataSources()
         
         var canSelect = true
         // If mixed selection is not allowed, and the newModel type is video, it will not be selected.
@@ -1024,14 +1218,8 @@ class ZLThumbnailViewController: UIViewController {
             }
         }
         
-        let insertIndexPath = IndexPath(row: insertIndex, section: 0)
-        collectionView.performBatchUpdates {
-            self.collectionView.insertItems(at: [insertIndexPath])
-        } completion: { _ in
-            self.collectionView.scrollToItem(at: insertIndexPath, at: .centeredVertically, animated: true)
-            self.collectionView.reloadItems(at: self.collectionView.indexPathsForVisibleItems)
-        }
-        
+        collectionView.reloadData()
+        scrollToTopOrBottom()
         resetBottomToolBtnStatus()
     }
     
@@ -1139,7 +1327,10 @@ class ZLThumbnailViewController: UIViewController {
 extension ZLThumbnailViewController: UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         let config = ZLPhotoConfiguration.default()
-        if (config.maxSelectCount == 1 && !config.showSelectBtnWhenSingleSelect) || embedAlbumListView?.isHidden == false {
+        if !isActionSelectingMode() && isActionModeEnabled() {
+            return false
+        }
+        if (currentMaxSelectCount() == 1 && !config.showSelectBtnWhenSingleSelect) || embedAlbumListView?.isHidden == false {
             return false
         }
         
@@ -1207,7 +1398,7 @@ extension ZLThumbnailViewController: UICollectionViewDataSource, UICollectionVie
                 cell.startCapture()
             }
             
-            cell.isEnable = (nav?.arrSelectedModels.count ?? 0) < config.maxSelectCount
+            cell.isEnable = (nav?.arrSelectedModels.count ?? 0) < currentMaxSelectCount()
             
             return cell
         }
@@ -1229,9 +1420,17 @@ extension ZLThumbnailViewController: UICollectionViewDataSource, UICollectionVie
         }
         
         cell.selectedBlock = { [weak self, weak nav] block in
+            guard self?.isActionEntryMode() != true else {
+                return
+            }
             if !model.isSelected {
                 let currentSelectCount = nav?.arrSelectedModels.count ?? 0
-                guard canAddModel(model, currentSelectCount: currentSelectCount, sender: self) else {
+                guard canAddModel(
+                    model,
+                    currentSelectCount: currentSelectCount,
+                    sender: self,
+                    maxSelectCount: self?.currentMaxSelectCount()
+                ) else {
                     return
                 }
                 
@@ -1244,7 +1443,9 @@ extension ZLThumbnailViewController: UICollectionViewDataSource, UICollectionVie
                         config.didSelectAsset?(model.asset)
                         self?.refreshCellIndexAndMaskView()
                         
-                        if config.maxSelectCount == 1, !config.allowPreviewPhotos {
+                        if self?.isActionModeEnabled() != true,
+                           config.maxSelectCount == 1,
+                           !config.allowPreviewPhotos {
                             self?.doneBtnClick()
                         }
                         
@@ -1263,6 +1464,7 @@ extension ZLThumbnailViewController: UICollectionViewDataSource, UICollectionVie
             }
         }
         
+        cell.forceHideSelectButton = isActionEntryMode()
         if config.showSelectedIndex,
            let index = nav?.arrSelectedModels.firstIndex(where: { $0 == model }) {
             setCellIndex(cell, showIndexLabel: true, index: index + config.initialIndex)
@@ -1317,7 +1519,7 @@ extension ZLThumbnailViewController: UICollectionViewDataSource, UICollectionVie
         let config = ZLPhotoConfiguration.default()
         let uiConfig = ZLPhotoUIConfiguration.default()
         
-        if !config.allowPreviewPhotos {
+        if !config.allowPreviewPhotos, !isActionEntryMode() {
             cell.btnSelectClick()
             return
         }
@@ -1337,11 +1539,19 @@ extension ZLThumbnailViewController: UICollectionViewDataSource, UICollectionVie
         }
         
         let m = arrDataSources[index]
+        if isActionSelectingMode() {
+            cell.btnSelectClick()
+            return
+        }
         if shouldDirectEdit(m) {
             return
         }
         
-        let vc = ZLPhotoPreviewController(photos: arrDataSources, index: index)
+        let vc = ZLPhotoPreviewController(
+            photos: arrDataSources,
+            index: index,
+            showBottomViewAndSelectBtn: !isActionEntryMode()
+        )
         vc.backBlock = { [weak self] in
             guard let `self` = self, self.hiddenStatusBar else { return }
             self.hiddenStatusBar = false
@@ -1350,6 +1560,9 @@ extension ZLThumbnailViewController: UICollectionViewDataSource, UICollectionVie
     }
     
     private func shouldDirectEdit(_ model: ZLPhotoModel) -> Bool {
+        if isActionModeEnabled() {
+            return false
+        }
         let config = ZLPhotoConfiguration.default()
         
         let canEditImage = config.editAfterSelectThumbnailImage &&
@@ -1438,6 +1651,7 @@ extension ZLThumbnailViewController: UICollectionViewDataSource, UICollectionVie
         let arrSel = (navigationController as? ZLImageNavController)?.arrSelectedModels ?? []
         let config = ZLPhotoConfiguration.default()
         let uiConfig = ZLPhotoUIConfiguration.default()
+        let maxSelectCount = currentMaxSelectCount()
         
         if isSelected {
             cell.coverView.backgroundColor = .zl.selectedMaskColor
@@ -1447,14 +1661,14 @@ extension ZLThumbnailViewController: UICollectionViewDataSource, UICollectionVie
             }
         } else {
             let selCount = arrSel.count
-            if selCount < config.maxSelectCount {
+            if selCount < maxSelectCount {
                 if config.allowMixSelect {
                     let videoCount = arrSel.filter { $0.type == .video }.count
                     if videoCount >= config.maxVideoSelectCount, model.type == .video {
                         cell.coverView.backgroundColor = .zl.invalidMaskColor
                         cell.coverView.isHidden = !uiConfig.showInvalidMask
                         cell.enableSelect = false
-                    } else if (config.maxSelectCount - selCount) <= (config.minVideoSelectCount - videoCount), model.type != .video {
+                    } else if (maxSelectCount - selCount) <= (config.minVideoSelectCount - videoCount), model.type != .video {
                         cell.coverView.backgroundColor = .zl.invalidMaskColor
                         cell.coverView.isHidden = !uiConfig.showInvalidMask
                         cell.enableSelect = false
@@ -1464,7 +1678,7 @@ extension ZLThumbnailViewController: UICollectionViewDataSource, UICollectionVie
                     cell.coverView.isHidden = (!uiConfig.showInvalidMask || model.type != .video)
                     cell.enableSelect = model.type != .video
                 }
-            } else if selCount >= config.maxSelectCount {
+            } else if selCount >= maxSelectCount {
                 cell.coverView.backgroundColor = .zl.invalidMaskColor
                 cell.coverView.isHidden = !uiConfig.showInvalidMask
                 cell.enableSelect = false
@@ -1480,7 +1694,7 @@ extension ZLThumbnailViewController: UICollectionViewDataSource, UICollectionVie
         
         for cell in collectionView.visibleCells {
             if let cell = cell as? ZLCameraCell {
-                cell.isEnable = count < ZLPhotoConfiguration.default().maxSelectCount
+                cell.isEnable = count < currentMaxSelectCount()
                 break
             }
         }
@@ -1561,6 +1775,11 @@ class ZLEmbedAlbumListNavView: UIView {
     
     private static let arrowH: CGFloat = 20
     
+    enum LeadingButtonMode {
+        case cancel
+        case back
+    }
+    
     private var navBlurView: UIVisualEffectView?
     
     private lazy var titleBgControl: UIControl = {
@@ -1601,6 +1820,22 @@ class ZLEmbedAlbumListNavView: UIView {
         return btn
     }()
     
+    private lazy var backBtn: UIButton = {
+        let btn = UIButton(type: .custom)
+        
+        var image = UIImage.zl.getImage("zl_navBack")
+        if isRTL() {
+            image = image?.imageFlippedForRightToLeftLayoutDirection()
+            btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: -10)
+        } else {
+            btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: -10, bottom: 0, right: 0)
+        }
+        btn.setImage(image, for: .normal)
+        btn.addTarget(self, action: #selector(backBtnClick), for: .touchUpInside)
+        btn.isHidden = true
+        return btn
+    }()
+    
     var title: String {
         didSet {
             albumTitleLabel.text = title
@@ -1610,7 +1845,17 @@ class ZLEmbedAlbumListNavView: UIView {
     
     var selectAlbumBlock: (() -> Void)?
     
+    var backBlock: (() -> Void)?
+    
     var cancelBlock: (() -> Void)?
+    
+    var leadingButtonMode: LeadingButtonMode = .cancel {
+        didSet {
+            backBtn.isHidden = leadingButtonMode != .back
+            cancelBtn.isHidden = leadingButtonMode != .cancel
+            setNeedsLayout()
+        }
+    }
     
     init(title: String) {
         self.title = title
@@ -1632,11 +1877,16 @@ class ZLEmbedAlbumListNavView: UIView {
         }
         
         refreshTitleViewFrame()
-        if ZLPhotoUIConfiguration.default().navCancelButtonStyle == .text {
-            let cancelBtnW = localLanguageTextValue(.cancel).zl.boundingRect(font: ZLLayout.navTitleFont, limitSize: CGSize(width: CGFloat.greatestFiniteMagnitude, height: 44)).width
-            cancelBtn.frame = CGRect(x: insets.left + 20, y: insets.top, width: cancelBtnW, height: 44)
-        } else {
-            cancelBtn.frame = CGRect(x: insets.left + 10, y: insets.top, width: 44, height: 44)
+        switch leadingButtonMode {
+        case .cancel:
+            if ZLPhotoUIConfiguration.default().navCancelButtonStyle == .text {
+                let cancelBtnW = localLanguageTextValue(.cancel).zl.boundingRect(font: ZLLayout.navTitleFont, limitSize: CGSize(width: CGFloat.greatestFiniteMagnitude, height: 44)).width
+                cancelBtn.frame = CGRect(x: insets.left + 20, y: insets.top, width: cancelBtnW, height: 44)
+            } else {
+                cancelBtn.frame = CGRect(x: insets.left + 10, y: insets.top, width: 44, height: 44)
+            }
+        case .back:
+            backBtn.frame = CGRect(x: insets.left, y: insets.top, width: 60, height: 44)
         }
     }
     
@@ -1685,6 +1935,7 @@ class ZLEmbedAlbumListNavView: UIView {
         addSubview(titleBgControl)
         titleBgControl.addSubview(albumTitleLabel)
         titleBgControl.addSubview(arrow)
+        addSubview(backBtn)
         addSubview(cancelBtn)
     }
     
@@ -1703,6 +1954,10 @@ class ZLEmbedAlbumListNavView: UIView {
     
     @objc private func cancelBtnClick() {
         cancelBlock?()
+    }
+    
+    @objc private func backBtnClick() {
+        backBlock?()
     }
     
     func reset() {

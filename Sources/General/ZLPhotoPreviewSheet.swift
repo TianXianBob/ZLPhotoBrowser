@@ -113,6 +113,8 @@ public class ZLPhotoPreviewSheet: UIView {
     
     private var isSelectOriginal = false
     
+    private var selectedPhotoLibraryActionItem: ZLPhotoLibraryActionItem?
+    
     private var panBeginPoint: CGPoint = .zero
     
     private var panImageView: UIImageView?
@@ -141,9 +143,26 @@ public class ZLPhotoPreviewSheet: UIView {
     ///  - params2: is full image
     @objc public var selectAssetsBlock: (([PHAsset], Bool) -> Void)?
     
+//<<<<<<< HEAD
+//    /// When enabled, skip fetching `UIImage` and callback with assets only.
+//    @objc public var enableSelectAssetsOnly = false
+//    
+//=======
+    /// Action callback in assets-only mode.
+    /// block params
+    ///  - params1: selected action item
+    ///  - params2: selected assets
+    ///  - params3: is full image
+    public var selectActionAssetsBlock: ((ZLPhotoLibraryActionItem, [PHAsset], Bool) -> Void)?
+    
     /// When enabled, skip fetching `UIImage` and callback with assets only.
     @objc public var enableSelectAssetsOnly = false
     
+    public var photoLibraryActionConfig = ZLPhotoLibraryActionConfiguration()
+    
+    public var initialSelectedPhotoLibraryActionIdentifier: String?
+    
+//>>>>>>> 434f31471cdd388da80a754af3e2a4a0d943ed55
     /// Callback for photos that failed to parse
     /// block params
     ///  - params1: failed assets.
@@ -616,6 +635,9 @@ public class ZLPhotoPreviewSheet: UIView {
             
             let call = { [weak self] in
                 self?.selectAssetsBlock?(assets, isOriginal)
+                if let item = (viewController as? ZLImageNavController)?.selectedPhotoLibraryActionItem ?? self?.selectedPhotoLibraryActionItem {
+                    self?.selectActionAssetsBlock?(item, assets, isOriginal)
+                }
             }
             
             if let vc = viewController {
@@ -639,6 +661,9 @@ public class ZLPhotoPreviewSheet: UIView {
             
             func call() {
                 self?.selectImageBlock?(sucModels, isOriginal)
+                if let item = (viewController as? ZLImageNavController)?.selectedPhotoLibraryActionItem ?? self?.selectedPhotoLibraryActionItem {
+                    self?.selectActionAssetsBlock?(item, sucModels.map { $0.asset }, isOriginal)
+                }
                 if !errorAssets.isEmpty {
                     self?.selectImageRequestErrorBlock?(errorAssets, errorIndexs)
                 }
@@ -822,8 +847,13 @@ public class ZLPhotoPreviewSheet: UIView {
     private func getImageNav(rootViewController: UIViewController) -> ZLImageNavController {
         let nav = ZLImageNavController(rootViewController: rootViewController)
         nav.modalPresentationStyle = .fullScreen
+        nav.photoLibraryActionConfig = photoLibraryActionConfig
+        if let identifier = initialSelectedPhotoLibraryActionIdentifier {
+            nav.selectedPhotoLibraryActionItem = photoLibraryActionConfig.items.first { $0.identifier == identifier }
+        }
         nav.selectImageBlock = { [weak self, weak nav] in
             self?.isSelectOriginal = nav?.isSelectedOriginal ?? false
+            self?.selectedPhotoLibraryActionItem = nav?.selectedPhotoLibraryActionItem
             self?.arrSelectedModels.removeAll()
             self?.arrSelectedModels.append(contentsOf: nav?.arrSelectedModels ?? [])
             self?.requestSelectPhoto(viewController: nav)
