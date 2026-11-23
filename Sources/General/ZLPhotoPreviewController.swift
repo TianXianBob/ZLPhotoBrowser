@@ -39,6 +39,9 @@ class ZLPhotoPreviewController: UIViewController {
     let arrDataSources: [ZLPhotoModel]
     
     var currentIndex: Int
+    private let initialPhotoIndex: Int
+    private var hasPositionedInitialPhoto = false
+    private var isPositioningInitialPhoto = false
     
     lazy var collectionView: UICollectionView = {
         let layout = ZLCollectionViewFlowLayout()
@@ -202,7 +205,8 @@ class ZLPhotoPreviewController: UIViewController {
         arrDataSources = photos
         self.showBottomViewAndSelectBtn = showBottomViewAndSelectBtn
         self.forceHideEditButton = forceHideEditButton
-        currentIndex = min(index, photos.count - 1)
+        initialPhotoIndex = max(0, min(index, photos.count - 1))
+        currentIndex = initialPhotoIndex
         indexBeforOrientationChanged = currentIndex
         super.init(nibName: nil, bundle: nil)
     }
@@ -268,7 +272,26 @@ class ZLPhotoPreviewController: UIViewController {
         
         refreshBottomViewFrame()
         
-        let ori = UIApplication.shared.statusBarOrientation
+        guard !isPositioningInitialPhoto else { return }
+        if !hasPositionedInitialPhoto {
+            guard view.window != nil, collectionView.bounds.width > 0,
+                  collectionView.bounds.height > 0,
+                  arrDataSources.indices.contains(initialPhotoIndex) else { return }
+            isPositioningInitialPhoto = true
+            collectionView.layoutIfNeeded()
+            collectionView.setContentOffset(
+                CGPoint(x: collectionView.bounds.width * CGFloat(initialPhotoIndex), y: 0),
+                animated: false
+            )
+            currentIndex = initialPhotoIndex
+            indexBeforOrientationChanged = initialPhotoIndex
+            orientation = view.window?.windowScene?.interfaceOrientation ?? .unknown
+            hasPositionedInitialPhoto = true
+            isPositioningInitialPhoto = false
+            return
+        }
+
+        let ori = view.window?.windowScene?.interfaceOrientation ?? orientation
         if ori != orientation {
             orientation = ori
 
@@ -848,10 +871,11 @@ extension ZLPhotoPreviewController: UINavigationControllerDelegate {
 
 extension ZLPhotoPreviewController {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard scrollView == collectionView else {
+        guard scrollView == collectionView, hasPositionedInitialPhoto,
+              !isPositioningInitialPhoto else {
             return
         }
-        
+
         NotificationCenter.default.post(name: ZLPhotoPreviewController.previewVCScrollNotification, object: nil)
         let offset = scrollView.contentOffset
         var page = Int(round(offset.x / (view.bounds.width + ZLPhotoPreviewController.colItemSpacing)))
